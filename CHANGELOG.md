@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-27 — `makerspet/oomwoo:jazzy-dev`
+
+- **Regression wrappers stop cleanly.** The coverage regression scripts now stop
+  their `ros2 launch` instead of hanging
+  ([oomwoo-ros2-tools#5](https://github.com/makerspet/oomwoo-ros2-tools/pull/5),
+  reported in [#12](https://github.com/makerspet/oomwoo-ros2-tools/issues/12)).
+- **Fewer false results.** A regression run whose cleaning job never started, or
+  whose robot never moved, now counts as invalid instead of as a low score.
+- **Coverage planner.** It honours the simulation keepout mask, ticks at 20 Hz,
+  stops the pass command when it hands a transit to Nav2, puts the held-bumper
+  no-go pocket where the robot is, and warns when Nav2 keeps rejecting goals.
+- Rebuilt from the latest `jazzy` of every bundled repo.
+
+Update with `docker pull makerspet/oomwoo:jazzy-dev`.
+
 ## 2026-10-19 — `makerspet/oomwoo:jazzy-dev`
 
 - **Lighter Nav2.** `navigation.launch.py` with slam_toolbox localization (the
