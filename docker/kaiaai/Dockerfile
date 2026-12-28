@@ -64,7 +64,12 @@ RUN . /opt/ros/jazzy/setup.sh \
 # rm -rf build/
 
 WORKDIR /ros_ws/src
-RUN find . -type d -name ".git" -exec rm -rf {} +
+# Record which commit of each repo this image has ("url commit date" lines in
+# /ros_ws/src/SOURCES.txt) before the .git folders, the only other record, go.
+RUN for r in */.git; do \
+      echo "$(git -C "$r" config remote.origin.url) $(git -C "$r" log -1 --format='%H %cs')"; \
+    done | tee SOURCES.txt \
+&&  find . -type d -name ".git" -exec rm -rf {} +
 
 # Install Remake SDK (CLI, Socket.IO client for ROS2 bridge)
 # Note: Using [ros2] extra - no podman needed inside container

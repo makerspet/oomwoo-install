@@ -52,6 +52,9 @@ jobs:
       - name: Functional -- simulated MCU serial link
         run: python3 ci/test_sim_mcu_serial.py
 
+      - name: Functional -- list the repos the dev image bundles
+        run: docker/utils/image_sources.sh
+
   # ------------------------------------------------- full install (arm64, ~30m)
   install:
     name: Full runtime install (arm64, real build)
@@ -147,11 +150,11 @@ jobs:
   docker-image:
     name: Build & push dev image (makerspet/oomwoo:jazzy-dev)
     runs-on: ubuntu-24.04
-    # On jazzy pushes and manual runs; never from a PR (fork PRs get no secrets,
-    # and we don't publish unmerged code). Add 'schedule' to the list below to
-    # also refresh the image nightly against upstream repo changes.
-    if: >-
-      github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # On jazzy pushes, manual runs and nightly; never from a PR (fork PRs get no
+    # secrets, and we don't publish unmerged code). The image bundles ~15 other
+    # repos and a push to those doesn't run this workflow, so the nightly run
+    # rebuilds the image if any of them has moved, and stops early if none has.
+    if: github.event_name != 'pull_request'
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v5
@@ -186,8 +189,26 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push makerspet/oomwoo:jazzy-dev
+      - name: Has a bundled repo moved since the published image was built?
         if: steps.creds.outputs.ok == 'true'
+        id: sources
+        shell: bash
+        run: |
+          now=$(docker/utils/image_sources.sh | tee /dev/stderr | sha256sum | cut -d' ' -f1)
+          published=$(docker buildx imagetools inspect makerspet/oomwoo:jazzy-dev \
+                        --format '{{json .Image}}' \
+                      | jq -r '[.. | .["com.oomwoo.sources"]? // empty] | first // "no label"')
+          echo "sources now:       $now"
+          echo "published image:   $published"
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$now" = "$published" ]; then
+            echo "nothing has moved, keeping the published image"
+            build=false
+          fi
+          { echo "build=$build"; echo "hash=$now"; echo "date=$(date -u +%Y%m%d)"; } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push makerspet/oomwoo:jazzy-dev and a dated tag
+        if: steps.sources.outputs.build == 'true'
         uses: docker/build-push-action@v6
         with:
           context: docker/kaiaai
@@ -196,4 +217,7 @@ jobs:
           # layer caching would pin stale clones, so build clean for "latest".
           no-cache: true
           provenance: true          # matches docker/utils/attest_jazzy_dev.sh
-          tags: makerspet/oomwoo:jazzy-dev
+          labels: com.oomwoo.sources=${{ steps.sources.outputs.hash }}
+          tags: |
+            makerspet/oomwoo:jazzy-dev
+            makerspet/oomwoo:jazzy-dev-${{ steps.sources.outputs.date }}
